@@ -1,5 +1,6 @@
 import { Perlin } from '../utils/Perlin.js';
 import { createTile, DEFAULT_BIOME_RANGES } from '../tiles/TileTypes.js';
+import { PropFactory } from './PropFactory.js';
 
 /**
  * HexMap — grille hexagonale avec géométrie vertex lissée.
@@ -36,13 +37,16 @@ export class HexMap {
     this.seed                 = config.seed              ?? Math.random();
 
     this.cells        = new Map();
+    this._propRoots   = [];  // noeuds racines des props décoratifs
     this._perlin      = new Perlin(this.seed);
     this._biomePerlin = new Perlin(this.seed + 0.31415);
     this._selectedCell = null;
+    this._propFactory  = new PropFactory(config.BABYLON, config.scene);
 
     this._generate();
     this._computeCapacities();
     this._buildMeshes();
+    this._buildProps();
   }
 
   // ─── Utilitaires ─────────────────────────────────────────────────────────────
@@ -183,6 +187,17 @@ export class HexMap {
     cell.mesh = mesh;
   }
 
+  _buildProps() {
+    const hexRadius = this.hexSize - this.hexGap;
+    for (const cell of this.cells.values()) {
+      const { x: wx, z: wz } = this._axialToWorld(cell.q, cell.r);
+      const topY = cell.getExtrudeHeight(this.tileHeight);
+      const props = this._propFactory.generate(cell, wx, topY, wz, hexRadius);
+      this._propRoots.push(...props);
+      cell.propRoots = props;  // référence pour dispose
+    }
+  }
+
   _buildMeshes() {
     for (const cell of this.cells.values()) this._buildHexMesh(cell);
   }
@@ -210,6 +225,12 @@ export class HexMap {
     this._selectedCell = null;
     for (const cell of this.cells.values()) cell.dispose();
     this.cells.clear();
+    // Dispose tous les props
+    for (const root of this._propRoots) {
+      root.getChildMeshes().forEach(m => { m.material?.dispose(); m.dispose(); });
+      root.dispose();
+    }
+    this._propRoots = [];
 
     Object.assign(this, newConfig);
     if (newConfig.seed !== undefined) {
@@ -220,6 +241,7 @@ export class HexMap {
     this._generate();
     this._computeCapacities();
     this._buildMeshes();
+    this._buildProps();
   }
 
   regenerate() {

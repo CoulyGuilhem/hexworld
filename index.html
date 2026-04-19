@@ -3,330 +3,390 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HexWorld — Terrain Generator</title>
+  <title>HexWorld</title>
   <style>
-    /* ── Reset & base ─────────────────────────────────────────────── */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --bg:        #0d1117;
-      --bg2:       #161b22;
-      --bg3:       #21262d;
-      --border:    #30363d;
-      --text:      #e6edf3;
-      --text2:     #8b949e;
-      --accent:    #58a6ff;
-      --accent2:   #1f6feb;
-      --success:   #3fb950;
-      --panel-w:   260px;
-      --radius:    8px;
-      --font:      'Segoe UI', system-ui, sans-serif;
+      --bg:      #0d1117;
+      --bg2:     #161b22;
+      --bg3:     #21262d;
+      --border:  #30363d;
+      --text:    #e6edf3;
+      --text2:   #8b949e;
+      --accent:  #58a6ff;
+      --accent2: #1f6feb;
+      --radius:  8px;
+      --font:    'Segoe UI', system-ui, sans-serif;
+      --top-h:   52px;
+      --bot-h:   180px;
+      --side-w:  270px;
     }
 
-    html, body {
-      height: 100%;
-      overflow: hidden;
-      background: var(--bg);
-      color: var(--text);
-      font-family: var(--font);
-      font-size: 13px;
-    }
+    html, body { height: 100%; overflow: hidden; background: var(--bg);
+      color: var(--text); font-family: var(--font); font-size: 13px; }
 
-    /* ── Layout ───────────────────────────────────────────────────── */
+    /* ── Grille principale ── */
     #app {
-      display: flex;
+      display: grid;
+      grid-template-rows: var(--top-h) 1fr var(--bot-h);
+      grid-template-columns: 1fr var(--side-w);
       height: 100vh;
-      width: 100vw;
+      width:  100vw;
     }
 
+    /* ── Barre de ressources (haut) ── */
+    #resourceBar {
+      grid-column: 1 / 2;
+      grid-row: 1 / 2;
+      background: rgba(13,17,23,0.92);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 16px;
+      backdrop-filter: blur(4px);
+      z-index: 20;
+    }
+
+    .res-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      font-size: 12px;
+      min-width: 72px;
+    }
+    .res-icon  { font-size: 13px; line-height: 1; }
+    .res-value { font-weight: 600; color: var(--text); }
+    .res-label { color: var(--text2); font-size: 10px; }
+
+    #fpsCounter {
+      margin-left: auto;
+      font-size: 11px;
+      color: var(--text2);
+      font-variant-numeric: tabular-nums;
+      padding: 4px 10px;
+      background: var(--bg3);
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    #fpsCounter.fps-low  { color: #f85149; border-color: #f85149; }
+    #fpsCounter.fps-mid  { color: #d29922; border-color: #d29922; }
+    #fpsCounter.fps-ok   { color: #3fb950; border-color: #3fb950; }
+
+    /* ── Canvas ── */
     #canvasWrapper {
-      flex: 1;
+      grid-column: 1 / 2;
+      grid-row: 2 / 3;
       position: relative;
       overflow: hidden;
     }
 
     #renderCanvas {
-      width: 100%;
-      height: 100%;
+      width: 100%; height: 100%;
       display: block;
       touch-action: none;
       outline: none;
+      position: relative;
+      z-index: 1;
     }
 
-    /* Hint bas gauche */
     #hint {
       position: absolute;
-      bottom: 14px;
-      left: 14px;
+      bottom: 10px; left: 14px;
       font-size: 11px;
-      color: var(--text2);
+      color: rgba(139,148,158,0.7);
       pointer-events: none;
-      line-height: 1.8;
     }
 
-    /* ── Panneau latéral ──────────────────────────────────────────── */
-    #sidePanel {
-      width: var(--panel-w);
-      height: 100vh;
-      background: var(--bg2);
-      border-left: 1px solid var(--border);
+    /* ── Panneau info bas ── */
+    #bottomPanel {
+      grid-column: 1 / 2;
+      grid-row: 3 / 4;
+      background: rgba(22,27,34,0.96);
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 0;
+      overflow: hidden;
+      backdrop-filter: blur(4px);
+      z-index: 20;
+    }
+
+    #cellInfo {
+      flex: 1;
+      padding: 12px 16px;
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+    }
+
+    #buildSection {
+      width: 420px;
+      flex-shrink: 0;
       display: flex;
       flex-direction: column;
+      overflow: hidden;
+    }
+
+    #buildTabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .build-tab {
+      flex: 1;
+      padding: 8px 0;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      color: var(--text2);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: color .15s, border-color .15s;
+    }
+    .build-tab.active { color: var(--accent); border-color: var(--accent); }
+
+    #buildTabContent {
+      flex: 1;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+
+    /* ── Panneau debug (droite) ── */
+    #sidePanel {
+      grid-column: 2 / 3;
+      grid-row: 1 / 4;
+      background: var(--bg2);
+      border-left: 1px solid var(--border);
       overflow-y: auto;
       overflow-x: hidden;
       scrollbar-width: thin;
       scrollbar-color: var(--border) transparent;
     }
 
-    /* ── Header du panel ──────────────────────────────────────────── */
+    /* ── Composants partagés ── */
     .panel-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 14px 16px 12px;
-      border-bottom: 1px solid var(--border);
-      position: sticky;
-      top: 0;
-      background: var(--bg2);
-      z-index: 10;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 14px; border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; background: var(--bg2); z-index: 10;
     }
-
-    .panel-title {
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--accent);
-      letter-spacing: 0.02em;
-    }
-
+    .panel-title { font-size: 13px; font-weight: 600; color: var(--accent); }
     .toggle-btn {
-      background: none;
-      border: 1px solid var(--border);
-      color: var(--text2);
-      cursor: pointer;
-      border-radius: var(--radius);
-      width: 28px;
-      height: 28px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 14px;
-      transition: border-color 0.15s, color 0.15s;
+      background: none; border: 1px solid var(--border); color: var(--text2);
+      cursor: pointer; border-radius: var(--radius); width: 26px; height: 26px;
+      display: flex; align-items: center; justify-content: center; font-size: 13px;
+      transition: border-color .15s, color .15s;
     }
     .toggle-btn:hover { border-color: var(--accent); color: var(--accent); }
 
-    /* ── Sections debug ───────────────────────────────────────────── */
-    .debug-content {
-      padding: 12px 16px 16px;
-      border-bottom: 1px solid var(--border);
-      /* Pas de overflow:hidden ici — le scroll est géré par #sidePanel */
-    }
-    .debug-content.hidden {
-      display: none;
-    }
-
     .section-label {
-      font-size: 10px;
-      font-weight: 600;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--text2);
-      padding: 10px 16px 4px;
+      font-size: 10px; font-weight: 600; letter-spacing: .1em;
+      text-transform: uppercase; color: var(--text2);
+      padding: 8px 14px 3px;
+      display: flex; align-items: center; gap: 6px;
     }
+    .debug-content { padding: 10px 14px 14px; border-bottom: 1px solid var(--border); }
+    .debug-content.hidden { display: none; }
 
-    /* ── Contrôles slider ─────────────────────────────────────────── */
-    .control-row {
-      margin-bottom: 10px;
-    }
-
+    .control-row { margin-bottom: 9px; }
     .control-label {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      margin-bottom: 4px;
-      font-size: 12px;
-      color: var(--text2);
+      display: flex; justify-content: space-between; align-items: baseline;
+      margin-bottom: 3px; font-size: 11px; color: var(--text2);
     }
-
-    .control-value {
-      font-weight: 600;
-      color: var(--accent);
-      font-size: 11px;
-      min-width: 32px;
-      text-align: right;
-    }
+    .control-value { font-weight: 600; color: var(--accent); font-size: 11px;
+      min-width: 28px; text-align: right; }
 
     input[type="range"] {
-      width: 100%;
-      height: 4px;
-      -webkit-appearance: none;
-      appearance: none;
-      background: var(--bg3);
-      border-radius: 2px;
-      outline: none;
-      cursor: pointer;
+      width: 100%; height: 4px; -webkit-appearance: none; appearance: none;
+      background: var(--bg3); border-radius: 2px; outline: none; cursor: pointer;
     }
     input[type="range"]::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      width: 14px;
-      height: 14px;
-      border-radius: 50%;
-      background: var(--accent);
-      cursor: pointer;
-      transition: transform 0.1s;
+      -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%;
+      background: var(--accent); cursor: pointer; transition: transform .1s;
     }
     input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
     input[type="range"]::-moz-range-thumb {
-      width: 14px; height: 14px;
-      border-radius: 50%;
-      background: var(--accent);
-      border: none;
-      cursor: pointer;
+      width: 13px; height: 13px; border-radius: 50%; background: var(--accent);
+      border: none; cursor: pointer;
     }
 
-    /* ── Boutons ──────────────────────────────────────────────────── */
-    .btn-row {
-      display: flex;
-      gap: 8px;
-      margin-top: 14px;
-    }
-
+    .btn-row { display: flex; gap: 7px; margin-top: 12px; }
     .btn-primary, .btn-secondary {
-      flex: 1;
-      padding: 7px 0;
-      border-radius: var(--radius);
-      border: none;
-      cursor: pointer;
-      font-size: 12px;
-      font-weight: 600;
-      transition: opacity 0.15s, transform 0.1s;
+      flex: 1; padding: 6px 0; border-radius: var(--radius); border: none;
+      cursor: pointer; font-size: 11px; font-weight: 600;
+      transition: opacity .15s, transform .1s;
     }
-    .btn-primary:hover, .btn-secondary:hover { opacity: 0.85; }
-    .btn-primary:active, .btn-secondary:active { transform: scale(0.97); }
+    .btn-primary:hover, .btn-secondary:hover { opacity: .85; }
+    .btn-primary  { background: var(--accent2); color: #fff; }
+    .btn-secondary { background: var(--bg3); color: var(--text2); border: 1px solid var(--border); }
 
-    .btn-primary {
-      background: var(--accent2);
-      color: #fff;
+    .info-empty  { color: var(--text2); font-style: italic; font-size: 12px; }
+    .info-title  {
+      font-size: 13px; font-weight: 600; color: var(--text);
+      margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 8px;
     }
-    .btn-secondary {
-      background: var(--bg3);
-      color: var(--text2);
-      border: 1px solid var(--border);
+    .info-badge {
+      font-size: 10px; color: var(--accent); background: var(--bg3);
+      border: 1px solid var(--border); border-radius: 10px; padding: 1px 7px;
     }
+    .info-table { width: 100%; border-collapse: collapse; }
+    .info-table tr td { padding: 3px 0; }
+    .info-key  { color: var(--text2); font-size: 11px; width: 45%; }
+    .info-val  { color: var(--text); font-size: 11px; font-weight: 500; text-align: right; }
 
-    /* ── Panneau info case ─────────────────────────────────────────── */
-    .info-panel {
-      padding: 8px 16px 16px;
-      flex: 1;
+    .help-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 13px; height: 13px; border-radius: 50%;
+      background: var(--bg3); border: 1px solid var(--border);
+      color: var(--text2); font-size: 9px; font-weight: 700;
+      cursor: pointer; flex-shrink: 0; transition: border-color .15s, color .15s;
     }
+    .help-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .help-box {
+      font-size: 11px; color: var(--text2); line-height: 1.6;
+      background: var(--bg3); border-left: 2px solid var(--accent2);
+      padding: 7px 9px; border-radius: 0 var(--radius) var(--radius) 0; margin-bottom: 7px;
+    }
+    .help-box p { margin: 0 0 3px; }
+    .help-box strong { color: var(--text); font-weight: 600; }
 
-    .info-empty {
-      color: var(--text2);
-      font-style: italic;
-      font-size: 12px;
+    .biome-editor { display: flex; flex-direction: column; gap: 4px; margin-top: 5px; }
+    .biome-row {
+      display: grid; grid-template-columns: 11px 1fr auto;
+      align-items: center; gap: 7px; padding: 5px 7px;
+      background: var(--bg3); border-radius: var(--radius); border: 1px solid var(--border);
     }
+    .biome-swatch { width: 11px; height: 11px; border-radius: 3px; border: 1px solid rgba(255,255,255,.1); }
+    .biome-name { font-size: 11px; color: var(--text2); }
+    .biome-inputs { display: flex; gap: 5px; }
+    .biome-field { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+    .biome-field-label { font-size: 9px; color: var(--text2); text-transform: uppercase; letter-spacing: .05em; }
+    .biome-input {
+      width: 38px; background: var(--bg2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 4px; padding: 2px 4px; font-size: 11px;
+      text-align: center; -moz-appearance: textfield;
+    }
+    .biome-input::-webkit-inner-spin-button,
+    .biome-input::-webkit-outer-spin-button { -webkit-appearance: none; }
+    .biome-input:focus { outline: none; border-color: var(--accent); }
 
-    .info-title {
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--text);
-      margin-bottom: 10px;
-      padding-bottom: 8px;
-      border-bottom: 1px solid var(--border);
+    /* Horloge */
+    .time-bar { padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--bg3); }
+    .time-top { display: flex; align-items: flex-start; justify-content: space-between; }
+    .time-clock { font-size: 26px; font-weight: 700; color: var(--accent);
+      font-variant-numeric: tabular-nums; letter-spacing: .04em; line-height: 1; }
+    .time-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin-top: 3px; }
+    .time-phase { font-size: 10px; color: var(--text2); text-transform: capitalize; }
+    .time-weather { font-size: 10px; color: var(--text); }
+    .time-track { margin: 8px 0 7px; height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
+    .time-fill  { height: 100%; background: var(--accent); border-radius: 2px; transition: width .5s linear; }
+    .time-controls { display: flex; justify-content: space-between; align-items: center; }
+    .time-btn {
+      background: var(--bg2); border: 1px solid var(--border); color: var(--text2);
+      cursor: pointer; border-radius: var(--radius); width: 26px; height: 26px;
+      font-size: 12px; display: flex; align-items: center; justify-content: center;
+      transition: border-color .15s, color .15s;
     }
+    .time-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .speed-label { font-size: 10px; color: var(--text2); display: flex; align-items: center; gap: 5px; }
+    .speed-select { background: var(--bg2); border: 1px solid var(--border); color: var(--text);
+      border-radius: var(--radius); padding: 2px 5px; font-size: 11px; cursor: pointer; }
 
-    .info-table {
-      width: 100%;
-      border-collapse: collapse;
+    /* Bâtiments */
+    .existing-building {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 5px 10px; background: var(--bg3); border-radius: var(--radius);
+      border: 1px solid var(--border); margin: 3px 0;
     }
-    .info-table tr:not(:last-child) td {
-      padding-bottom: 6px;
+    .existing-building-name { font-size: 12px; font-weight: 600; color: var(--text); }
+    .existing-building-meta { font-size: 10px; color: var(--text2); }
+    .remove-btn {
+      background: none; border: 1px solid var(--border); color: var(--text2);
+      border-radius: 4px; width: 20px; height: 20px; cursor: pointer; font-size: 10px;
+      display: flex; align-items: center; justify-content: center;
+      transition: border-color .15s, color .15s; flex-shrink: 0;
     }
-    .info-key {
-      color: var(--text2);
-      font-size: 12px;
-      width: 50%;
-    }
-    .info-val {
-      color: var(--text);
-      font-size: 12px;
-      font-weight: 500;
-      text-align: right;
-    }
+    .remove-btn:hover { border-color: #f85149; color: #f85149; }
 
-    /* ── Loading overlay ──────────────────────────────────────────── */
+    .build-item {
+      padding: 8px 12px; background: var(--bg3); border-radius: var(--radius);
+      border: 1px solid var(--border); cursor: pointer;
+      transition: border-color .15s; margin: 4px 0;
+    }
+    .build-item:hover:not(.disabled) { border-color: var(--accent); }
+    .build-item.disabled { opacity: .35; cursor: not-allowed; }
+    .build-item-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; }
+    .build-item-name { font-size: 12px; font-weight: 600; color: var(--text); }
+    .build-item-weight { font-size: 11px; color: var(--accent); }
+    .build-item-desc { font-size: 11px; color: var(--text2); }
+    .build-item-reason { font-size: 10px; color: #f85149; margin-top: 2px; }
+
     #loading {
-      position: fixed;
-      inset: 0;
-      background: var(--bg);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 16px;
-      z-index: 100;
-      transition: opacity 0.4s ease;
+      position: fixed; inset: 0; background: var(--bg);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 14px; z-index: 100; transition: opacity .4s ease;
     }
     #loading.hidden { opacity: 0; pointer-events: none; }
-
-    .loader-title {
-      font-size: 18px;
-      font-weight: 600;
-      color: var(--accent);
-      letter-spacing: 0.05em;
-    }
-    .loader-bar {
-      width: 200px;
-      height: 3px;
-      background: var(--bg3);
-      border-radius: 2px;
-      overflow: hidden;
-    }
-    .loader-fill {
-      height: 100%;
-      background: var(--accent);
-      width: 0%;
-      animation: load 1.5s ease forwards;
-      border-radius: 2px;
-    }
-    @keyframes load {
-      0%   { width: 0%; }
-      60%  { width: 70%; }
-      100% { width: 100%; }
-    }
+    .loader-title { font-size: 17px; font-weight: 600; color: var(--accent); }
+    .loader-bar { width: 180px; height: 3px; background: var(--bg3); border-radius: 2px; overflow: hidden; }
+    .loader-fill { height: 100%; background: var(--accent); width: 0%;
+      animation: load 1.5s ease forwards; border-radius: 2px; }
+    @keyframes load { 0%{width:0%} 60%{width:70%} 100%{width:100%} }
   </style>
 </head>
 <body>
 
-<!-- Loading screen -->
 <div id="loading">
   <div class="loader-title">⬡ HexWorld</div>
   <div class="loader-bar"><div class="loader-fill"></div></div>
   <div style="font-size:11px;color:#8b949e;">Génération du terrain…</div>
 </div>
 
-<!-- App -->
 <div id="app">
+
+  <!-- Barre ressources -->
+  <div id="resourceBar">
+    <div id="resourceItems"></div>
+    <div id="fpsCounter" class="fps-ok">-- FPS</div>
+  </div>
+
+  <!-- Canvas 3D -->
   <div id="canvasWrapper">
     <canvas id="renderCanvas"></canvas>
-    <div id="hint">
-      Clic gauche · Tourner &nbsp;|&nbsp; Scroll · Zoomer &nbsp;|&nbsp; Clic case · Infos
+    <div id="hint">Clic gauche · Tourner &nbsp;|&nbsp; Scroll · Zoomer &nbsp;|&nbsp; Clic case · Infos</div>
+  </div>
+
+  <!-- Panneau bas : info case + bâtiments -->
+  <div id="bottomPanel">
+    <div id="cellInfo">
+      <span class="info-empty">Sélectionnez une case pour voir ses informations</span>
+    </div>
+    <div id="buildSection" style="display:none">
+      <div id="buildTabs">
+        <div class="build-tab active" data-tab="placed">Bâtiments</div>
+        <div class="build-tab" data-tab="catalog">Construire</div>
+      </div>
+      <div id="buildTabContent"></div>
     </div>
   </div>
+
+  <!-- Panneau debug (droite) -->
   <div id="sidePanel"></div>
+
 </div>
 
-<!-- Babylon.js -->
 <script src="https://cdn.babylonjs.com/babylon.js"></script>
-
-<!-- App modules (ES modules) -->
 <script type="module" src="src/main.js"></script>
-
 <script>
-  // Masquer le loading une fois Babylon prêt
   window.addEventListener('load', () => {
-    setTimeout(() => {
-      document.getElementById('loading').classList.add('hidden');
-    }, 1600);
+    setTimeout(() => document.getElementById('loading').classList.add('hidden'), 1600);
   });
 </script>
 </body>

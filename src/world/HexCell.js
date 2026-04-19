@@ -24,6 +24,8 @@ export class HexCell {
     this.usedWeight    = 0;
     /** @type {Array} */
     this.buildings     = [];
+    /** @type {BABYLON.TransformNode[]} props décoratifs (arbres, rochers…) */
+    this.propRoots     = [];
   }
 
   // ── À surcharger dans les sous-classes ───────────────────────────────────────
@@ -94,7 +96,15 @@ export class HexCell {
       this.mesh.dispose();
       this.mesh = null;
     }
-    for (const b of this.buildings) b.dispose?.();
+    for (const b of this.buildings) {
+      if (b.meshRoot) {
+        b.meshRoot.getChildMeshes?.().forEach(m => { m.material?.dispose(); m.dispose(); });
+        b.meshRoot.dispose?.();
+      }
+      b.dispose?.();
+    }
     this.buildings = [];
+    // Les propRoots sont gérés par HexMap._propRoots, on les null ici seulement
+    this.propRoots = [];
   }
 }
